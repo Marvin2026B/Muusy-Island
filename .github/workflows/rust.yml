@@ -27,6 +27,15 @@ jobs:
           New-Item -ItemType Directory portable/bridges
           Copy-Item "bridges/* Bridge" portable/bridges -Recurse
           Get-FileHash portable/MuusyIsland2.exe
+      - name: Build Windows setup
+        run: ./installer/build.ps1
+      - name: Test install, shortcuts, upgrade and uninstall
+        run: ./installer/check.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Muusy-Setup
+          path: rust/release/Muusy-Island-Setup.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Muusy-Island-2-Windows-x64

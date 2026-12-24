@@ -62,6 +62,9 @@ $releaseEntries = @(
 
 $releasePaths = foreach ($entry in $releaseEntries) {
     $path = Join-Path $PSScriptRoot $entry
+    if ($entry -like 'Install-MuusyIsland.*' -and (Test-Path (Join-Path $PSScriptRoot "legacy/$entry"))) {
+        $path = Join-Path $PSScriptRoot "legacy/$entry"
+    }
     if (-not (Test-Path -LiteralPath $path)) {
         throw "Release-Datei fehlt: $entry"
     }

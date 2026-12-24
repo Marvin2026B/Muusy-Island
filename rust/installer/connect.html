@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Muusy Island · YouTube Music</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:7vh 22px;max-width:740px;background:#0c0d10;color:#f6f7fa;font:16px/1.6 "Segoe UI",sans-serif}header{font-weight:600;letter-spacing:.14em;color:#9ebdfc;font-size:13px}h1{line-height:1.15;letter-spacing:-.04em;font-size:clamp(28px,6vw,43px);margin:14px 0}p{color:#c1c5cf}details{background:#191b20;border:1px solid #30333b;border-radius:16px;padding:15px 22px;margin:12px 0}summary{cursor:pointer;font-size:18px;font-weight:600}li{margin:10px 0}a,button{display:inline-block;background:#bdd6ff;color:#101721;text-decoration:none;padding:9px 15px;border:0;border-radius:9px;font:600 14px "Segoe UI";cursor:pointer}code{color:#b5cfff;overflow-wrap:anywhere}footer{margin-top:24px;color:#a6acba}
+</style>
+<header>MUUSY ISLAND &nbsp; / &nbsp; 2.0</header>
+<h1>YouTube Music verbinden</h1>
+<p>Wähle deinen Browser. Für Spotify und VLC auf dem PC brauchst du keine Erweiterung.</p>
+<details><summary>Firefox</summary><ol><li>Öffne diese Datei mit Firefox und bestätige das Hinzufügen der Erweiterung.</li><li><a href="bridges/Muusy-Firefox-1.5.9.xpi">Firefox-Bridge öffnen</a></li><li>Falls die Datei nur heruntergeladen wird, ziehe sie in ein Firefox-Fenster. Erlaube den Zugriff auf music.youtube.com.</li></ol></details>
+<main></main>
+<footer>Lade danach den YouTube-Music-Tab neu. Lass die Island laufen.</footer>
+<script>
+const de = navigator.language.startsWith("de");
+if (!de) {
+  document.documentElement.lang="en";
+  document.querySelector("h1").textContent="Connect YouTube Music";
+  document.querySelector("p").textContent="Choose your browser. Spotify and VLC desktop apps work without an extension.";
+  document.querySelector("li").textContent="Open this file in Firefox and confirm the installation.";
+  document.querySelector("a").textContent="Open Firefox Bridge";
+  document.querySelector("li:last-child").textContent="If the file downloads, drag it into Firefox. Allow access to music.youtube.com.";
+  document.querySelector("footer").textContent="Reload YouTube Music afterwards and keep Muusy Island running.";
+}
+for(const name of ["Chrome","Opera","Opera GX"]){
+  const folder=name+" Bridge", url=name==="Chrome"?"chrome://extensions":"opera://extensions";
+  const path=decodeURIComponent(new URL("bridges/"+folder,location.href).pathname).slice(1).replaceAll("/","\\");
+  const section=document.createElement("details");
+  section.innerHTML="<summary>"+name+"</summary><ol><li>"+(de?"Öffne":"Open")+" <code>"+url+"</code> in "+name+".</li>"+
+    (de?"<li>Schalte den <b>Entwicklermodus</b> ein und wähle <b>Entpackte Erweiterung laden</b>.</li><li>Füge diesen Pfad oben im Ordnerdialog ein und drücke Enter. Bestätige mit <b>Ordner auswählen</b>.</li>":
+    "<li>Enable <b>Developer mode</b> and click <b>Load unpacked</b>.</li><li>Paste this path in the folder address bar, press Enter, then click <b>Select folder</b>.</li>")+
+    "</ol><p><code></code></p><button>"+(de?"Ordnerpfad kopieren":"Copy folder path")+"</button>";
+  section.querySelector("p code").textContent=path;
+  section.querySelector("button").onclick=async function(){
+    try{await navigator.clipboard.writeText(path);this.textContent=de?"Kopiert":"Copied"}
+    catch{getSelection().selectAllChildren(section.querySelector("p code"));this.textContent=de?"Jetzt Strg + C drücken":"Press Ctrl + C"}
+  };
+  document.querySelector("main").append(section);
+}
+</script></html>
