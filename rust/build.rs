@@ -12,7 +12,30 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     std::fs::write(
         out.join("app.rc"),
-        "1 ICON \"assets/muusy-island-icon.ico\"\n",
+        r#"1 ICON "assets/muusy-island-icon.ico"
+1 VERSIONINFO
+FILEVERSION 2,0,0,12
+PRODUCTVERSION 2,0,0,12
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "ProductName", "Muusy Island"
+   VALUE "ProductVersion", "2.0.0 Alpha 12"
+   VALUE "FileDescription", "Muusy Island"
+   VALUE "FileVersion", "2.0.0.12"
+   VALUE "OriginalFilename", "MuusyIsland2.exe"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END
+"#,
     )
     .unwrap();
     let res = out.join("app.res");

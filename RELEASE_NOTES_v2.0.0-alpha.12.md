@@ -8,6 +8,8 @@
 
 Das Setup enthält die Mozilla-signierte Firefox-Bridge und die entpackten Erweiterungen für Chrome, Opera und Opera GX, jeweils Version 1.5.9. Bestätige die Installation im Browser und lade den Musik-Tab neu. Eine vorhandene Bridge 1.5.9 kannst du weiterverwenden.
 
+[Code signing policy](https://github.com/Marvin2026B/Muusy-Island#code-signing-policy) · [Privacy policy](https://github.com/Marvin2026B/Muusy-Island/blob/main/PRIVACY.md)
+
 ### Neu in der Rust-Version
 
 - Dock mit vier frei belegbaren Plätzen für Windows-Apps, Programme und Verknüpfungen. Zum Hinzufügen auf **+** klicken.

@@ -35,6 +35,16 @@ If you use the original PowerShell version, turn off its autostart and exit it b
 
 Settings are stored in `%LOCALAPPDATA%\Muusy Island 2\settings.json` and retained during updates and uninstall. The app may import settings from `Documents\Muusy Island\island-settings.json`. The bridge communicates locally on 127.0.0.1 port 8765. Cover images are fetched separately. Optional Discord presence shares playback details with Discord.
 
+### Code signing policy
+
+The current Windows binaries are unsigned. We are applying for the open-source program. The following credit applies only to future releases signed through that program, subject to acceptance.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Committer, reviewer and release approver: [Marvin2026B](https://github.com/Marvin2026B).
+- External contributions require maintainer review. Only project binaries from the public Windows workflow may be submitted for signing. The maintainer must approve each signing request.
+- [Privacy policy](PRIVACY.md)
+
 ### Source and builds
 
 [Build the Rust app](rust/README.md) · [Windows build workflow](.github/workflows/rust.yml) · [Installer source](rust/installer) · [Original PowerShell release](legacy/README.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
