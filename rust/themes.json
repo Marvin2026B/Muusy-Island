@@ -1,0 +1,40 @@
+{
+  "animations": {
+    "label": "Shared by every Muusy look. Icon zoom and lift come from the muusy-taskbar-zoom Windhawk mod (one compositor spring); the styler only fades the hover background, because a styler margin hop fought the mod's timing.",
+    "controlStyles": [
+      {
+        "target": "Grid#IconPanel@CommonStates > Border#BackgroundElement, Taskbar.TaskListLabeledButtonPanel#IconPanel@CommonStates > Border#BackgroundElement",
+        "styles": [ "BackgroundTransition:=<BrushTransition Duration=\"0:0:0.15\"/>" ]
+      }
+    ]
+  },
+  "muusy": {
+    "label": "Muusy-Glas",
+    "styleConstants": [
+      "MuusyGlass=<WindhawkBlur BlurAmount=\"32\" TintColor=\"#6A08090D\" TintLuminosityOpacity=\"0.35\" NoiseOpacity=\"0.025\" FallbackColor=\"#F008090D\"/>",
+      "MuusyMenu=<WindhawkBlur BlurAmount=\"28\" TintColor=\"#C808090D\" FallbackColor=\"#F508090D\"/>"
+    ],
+    "controlStyles": [
+      { "target": "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill", "styles": [ "Fill:=$MuusyGlass" ] },
+      { "target": "Taskbar.TaskbarBackground#HoverFlyoutBackgroundControl > Grid > Rectangle#BackgroundFill", "styles": [ "Fill:=$MuusyMenu" ] },
+      { "target": "Rectangle#BackgroundStroke", "styles": [ "Fill=#2EFFFFFF" ] },
+      { "target": "MenuFlyoutPresenter > Border", "styles": [ "Background:=$MuusyMenu", "BorderThickness=0,0,0,0", "CornerRadius=14", "Padding=3,4,3,4" ] },
+      { "target": "Border#OverflowFlyoutBackgroundBorder", "styles": [ "Background:=$MuusyMenu", "BorderThickness=0,0,0,0", "CornerRadius=16", "Margin=-2,-2,-2,-2" ] },
+      { "target": "Grid#ConfirmatorMainGrid", "styles": [ "Background:=$MuusyMenu", "BorderThickness=0" ] }
+    ]
+  },
+  "clear": {
+    "label": "Klar",
+    "styleConstants": [
+      "MuusyClear=<WindhawkBlur BlurAmount=\"14\" TintColor=\"#2008090D\" FallbackColor=\"#E008090D\"/>",
+      "MuusyMenu=<WindhawkBlur BlurAmount=\"28\" TintColor=\"#C808090D\" FallbackColor=\"#F508090D\"/>"
+    ],
+    "controlStyles": [
+      { "target": "Taskbar.TaskbarFrame > Grid#RootGrid > Taskbar.TaskbarBackground > Grid > Rectangle#BackgroundFill", "styles": [ "Fill:=$MuusyClear" ] },
+      { "target": "Taskbar.TaskbarBackground#HoverFlyoutBackgroundControl > Grid > Rectangle#BackgroundFill", "styles": [ "Fill:=$MuusyMenu" ] },
+      { "target": "Rectangle#BackgroundStroke", "styles": [ "Visibility=Collapsed" ] },
+      { "target": "MenuFlyoutPresenter > Border", "styles": [ "Background:=$MuusyMenu", "BorderThickness=0,0,0,0", "CornerRadius=14", "Padding=3,4,3,4" ] },
+      { "target": "Border#OverflowFlyoutBackgroundBorder", "styles": [ "Background:=$MuusyMenu", "BorderThickness=0,0,0,0", "CornerRadius=16", "Margin=-2,-2,-2,-2" ] }
+    ]
+  }
+}

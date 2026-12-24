@@ -1,0 +1,34 @@
+name: Rust Windows build
+on:
+  push:
+    branches: [main]
+    paths: ['rust/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: rust
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Package portable app
+        run: |
+          New-Item -ItemType Directory portable
+          Copy-Item target/release/muusy2.exe portable/MuusyIsland2.exe
+          Copy-Item README.md,LICENSE,docs portable -Recurse
+          New-Item -ItemType Directory portable/bridges
+          Copy-Item "bridges/* Bridge" portable/bridges -Recurse
+          Get-FileHash portable/MuusyIsland2.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Muusy-Island-2-Windows-x64
+          path: rust/portable/
+          if-no-files-found: error

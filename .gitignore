@@ -24,3 +24,9 @@ Desktop.ini
 .DS_Store
 __pycache__/
 *.py[cod]
+
+# Rust build and local previews
+/rust/target/
+/rust/*.exe
+/rust/*.png
+/rust/settings.json

@@ -6,6 +6,12 @@
 
 Muusy Island is a Windows 11 music controller for YouTube Music, Spotify, and VLC. YouTube Music connects through a browser extension; Spotify and VLC use Windows media sessions.
 
+## Rust preview for Windows 11
+
+[Muusy Island 2.0 Alpha 11](rust/README.md) includes an editable app dock, Windows app support, a seek bar and browser bridges 1.5.9 for Firefox, Chrome and Opera. [Download the Windows build from a successful run](https://github.com/Marvin2026B/Muusy-Island/actions/workflows/rust.yml).
+
+The installer and instructions below apply to the original PowerShell version.
+
 ## Features
 
 - YouTube Music support for Google Chrome, Opera, and Opera GX
