@@ -7,6 +7,7 @@ use std::{
     sync::mpsc::{Receiver, Sender},
     time::{Duration, Instant},
 };
+use windows_sys::Win32::UI::Controls::{EM_GETSEL, EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -115,6 +116,8 @@ struct App {
     panel_cache: Option<draw::Panel>,
     picker: Option<Picker>,
     hwnd: HWND,
+    search: HWND,
+    selection: (usize, usize),
     draft: V,
     cfg: V,
     state: V,
@@ -516,7 +519,9 @@ impl App {
         self.panel_cache = None;
         self.closing = false;
         self.fx_at = if on { self.time } else { -2. };
-        self.picker = None;
+        if self.picker.take().is_some() {
+            SetFocus(self.hwnd);
+        }
         self.draft = self.cfg.clone();
         if !on {
             self.art.icons = draw::icons(&self.cfg)
@@ -547,6 +552,27 @@ impl App {
             SetForegroundWindow(self.hwnd);
         }
     }
+    unsafe fn sync_search(&mut self) {
+        let Some(p) = self.picker.as_mut() else {
+            return;
+        };
+        let mut buf = [0u16; 97];
+        let n = GetWindowTextW(self.search, buf.as_mut_ptr(), buf.len() as i32).max(0) as usize;
+        let text = String::from_utf16_lossy(&buf[..n]);
+        if p.query != text {
+            p.query = text;
+            p.skip = 0;
+            p.row = 0;
+        }
+        let sel = SendMessageW(self.search, EM_GETSEL, 0, 0) as usize;
+        let offset = |i: usize| {
+            String::from_utf16_lossy(&buf[..i.min(n)])
+                .len()
+                .min(p.query.len())
+        };
+        self.selection = (offset(sel & 65535), offset(sel >> 16));
+        self.dirty = true;
+    }
     unsafe fn pick_slot(&mut self, index: usize) {
         self.picker = Some(Picker {
             index,
@@ -557,7 +583,10 @@ impl App {
         });
         self.panel_cache = None;
         self.dirty = true;
+        SetWindowTextW(self.search, w("").as_ptr());
         SetForegroundWindow(self.hwnd);
+        SetFocus(self.search);
+        self.sync_search();
     }
     unsafe fn option(&mut self, x: f32, y: f32) {
         self.panel_cache = None;
@@ -565,8 +594,20 @@ impl App {
         self.dirty = true;
         if let Some(p) = self.picker.as_ref() {
             let i = p.index;
+            if (23.0..469.).contains(&x) && (53.0..89.).contains(&y) {
+                SetForegroundWindow(self.hwnd);
+                SetFocus(self.search);
+                if x > 431. {
+                    SetWindowTextW(self.search, w("").as_ptr());
+                } else {
+                    SendMessageW(self.search, EM_SETSEL, 0, -1);
+                }
+                self.sync_search();
+                return;
+            }
             if y > 472. && x > 310. {
                 self.picker = None;
+                SetFocus(self.hwnd);
                 return;
             }
             let app = if y > 472. && x < 220. {
@@ -582,7 +623,8 @@ impl App {
                 if os::valid_choice(st(&app, "path")) {
                     self.draft["apps"][i] = app;
                     self.art.icons = draw::icons(&self.draft);
-                    self.picker = None
+                    self.picker = None;
+                    SetFocus(self.hwnd);
                 } else {
                     self.note("App oder Verknüpfung nicht mehr verfügbar")
                 }
@@ -739,6 +781,7 @@ impl App {
         }
         if self.record.is_some() {
             SetForegroundWindow(self.hwnd);
+            SetFocus(self.hwnd);
         }
     }
     fn seek_time(&self, x: f32) -> f64 {
@@ -1151,6 +1194,25 @@ unsafe fn run() {
     if hwnd.is_null() {
         return;
     }
+    // Keep native keyboard editing and IME handling outside the layered bitmap.
+    let search = CreateWindowExW(
+        0,
+        w("EDIT").as_ptr(),
+        w("").as_ptr(),
+        WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL as u32,
+        -600,
+        -100,
+        440,
+        28,
+        hwnd,
+        null_mut(),
+        instance,
+        null(),
+    );
+    if search.is_null() {
+        return;
+    }
+    SendMessageW(search, EM_SETLIMITTEXT, 96, 0);
     let cfg = os::config();
     let bus = if preview || smoke {
         Default::default()
@@ -1176,6 +1238,8 @@ unsafe fn run() {
         panel_cache: None,
         picker: None,
         hwnd,
+        search,
+        selection: (0, 0),
         draft: cfg.clone(),
         art: draw::Art::new(&cfg),
         cfg,
@@ -1275,6 +1339,16 @@ unsafe fn run() {
                 a.option(584., 188. + 52.);
                 assert!(a.draft["apps"][0].is_null());
                 a.option(180., 210.);
+                a.option(80., 70.);
+                for ch in "Codez".encode_utf16() {
+                    SendMessageW(a.search, WM_CHAR, ch as usize, 0);
+                }
+                SendMessageW(a.search, WM_CHAR, 8, 0);
+                SendMessageW(a.search, WM_CHAR, 120, 0);
+                a.sync_search();
+                assert_eq!(a.picker.as_ref().unwrap().query, "Codex");
+                a.option(447., 70.);
+                assert!(a.picker.as_ref().unwrap().query.is_empty());
                 assert_eq!(a.picker.take().unwrap().index, 0);
             }
             if i == 1 {
@@ -1298,6 +1372,7 @@ unsafe fn run() {
             row: 0,
             skip: 0,
         });
+        a.selection = (2, 2);
         draw::render(&mut a).save_png("picker.png").unwrap();
         a.picker = None;
         a.settings = false;
@@ -1490,7 +1565,31 @@ unsafe fn run() {
             if msg.message == WM_QUIT {
                 return;
             }
-            if msg.hwnd == hwnd {
+            if msg.hwnd == search && a.picker.is_some() {
+                if msg.message == WM_KEYDOWN
+                    && msg.wParam == 65
+                    && GetKeyState(VK_CONTROL as i32) < 0
+                {
+                    SendMessageW(search, EM_SETSEL, 0, -1);
+                    a.sync_search();
+                    continue;
+                }
+                if !((msg.message == WM_KEYDOWN && matches!(msg.wParam, 13 | 27 | 38 | 40))
+                    || msg.message == WM_MOUSEWHEEL)
+                {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                    if matches!(
+                        msg.message,
+                        WM_CHAR | WM_KEYDOWN | WM_IME_COMPOSITION | WM_PASTE | WM_CUT | WM_CLEAR
+                    ) {
+                        a.sync_search();
+                        next_frame = Instant::now();
+                    }
+                    continue;
+                }
+            }
+            if msg.hwnd == hwnd || msg.hwnd == search {
                 match msg.message {
                     WM_MOUSEMOVE
                         if !a.morph.active
@@ -1601,6 +1700,8 @@ unsafe fn run() {
                         if k == 27 {
                             if a.picker.take().is_none() {
                                 a.settings(false)
+                            } else {
+                                SetFocus(hwnd);
                             }
                             a.dirty = true;
                             continue;
@@ -1650,17 +1751,9 @@ unsafe fn run() {
                     }
                     WM_CHAR if a.settings => {
                         a.panel_cache = None;
-                        if let Some(p) = a.picker.as_mut() {
-                            if msg.wParam == 8 {
-                                p.query.pop();
-                            } else if let Some(ch) = char::from_u32(msg.wParam as u32) {
-                                if !ch.is_control() && p.query.len() < 90 {
-                                    p.query.push(ch)
-                                }
-                            }
-                            p.skip = 0;
-                            p.row = 0;
-                            a.dirty = true;
+                        if a.picker.is_some() {
+                            SendMessageW(search, WM_CHAR, msg.wParam, msg.lParam);
+                            a.sync_search();
                             continue;
                         }
                         if let Some(i) = a.record.filter(|i| *i >= 4) {

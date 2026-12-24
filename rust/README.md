@@ -1,12 +1,16 @@
-# Muusy Island 2.0 · Alpha 11
+# Muusy Island 2.0 · Alpha 12
 
 Windows 11 x64 · Rust · German interface
+
+## Install
+
+[Download the Windows setup](https://github.com/Marvin2026B/Muusy-Island/releases/latest/download/Muusy-Island-Setup.exe). Exit the previous instance, click **Install** and **Finish**. For YouTube Music, select the optional setup guide. The installer includes Mozilla-signed Firefox Bridge 1.5.9 and unpacked extensions for Chrome, Opera and Opera GX.
 
 ## Run the portable build
 
 1. Open [Windows builds](https://github.com/Marvin2026B/Muusy-Island/actions/workflows/rust.yml). Sign in to GitHub and open a successful run on main. Download **Muusy-Island-2-Windows-x64** under Artifacts.
-2. Extract the archive to a permanent folder. Exit any older Island instance before starting **MuusyIsland2.exe**. This preview is unsigned. The PowerShell installer in the repository root installs version 1.x.
-3. For YouTube Music, load the matching extension from the bridges folder. In Chrome or Opera, enable developer mode on the extensions page and select **Load unpacked**. In Firefox use **about:debugging#/runtime/this-firefox** and load the Firefox Bridge manifest as a temporary extension. Firefox removes temporary extensions on restart. Reload the player tab after installing the bridge. Spotify and VLC desktop controls use Windows media sessions.
+2. Extract the archive to a permanent folder. Exit any older Island instance before starting **MuusyIsland2.exe**. This preview is unsigned.
+3. For YouTube Music, load the matching extension from the bridges folder. In Chrome or Opera, enable developer mode on the extensions page and select **Load unpacked**. For Firefox, open the signed XPI from the [release page](https://github.com/Marvin2026B/Muusy-Island/releases/latest) in Firefox and confirm. Reload the player tab after installing the bridge. Spotify and VLC desktop controls use Windows media sessions.
 
 ## Manage your dock
 

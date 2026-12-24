@@ -322,20 +322,29 @@ pub fn render(a: &mut App) -> Pixmap {
         }
         if let Some(p) = &a.picker {
             c.text(24., 36., 350., "App auswählen", 1, 17., WHITE);
-            c.rect(23., 53., 446., 36., 9., 0x1affffff);
-            c.text(
-                34.,
-                76.,
-                422.,
-                if p.query.is_empty() {
-                    "App suchen …"
-                } else {
-                    &p.query
-                },
-                0,
-                13.,
-                WHITE,
-            );
+            c.rect(23., 53., 446., 36., 9., 0xff779fc6);
+            c.rect(24., 54., 444., 34., 8., 0xff20252b);
+            let query = &p.query;
+            let (lo, hi) = a.selection;
+            let prefix = query.get(..hi).unwrap_or(query);
+            let mut start = 0;
+            while c.measure(&prefix[start..], 0, 13.) > 386. {
+                start += prefix[start..].chars().next().unwrap().len_utf8();
+            }
+            let left = 36. + c.measure(query.get(start..lo).unwrap_or_default(), 0, 13.);
+            let right = 36. + c.measure(&prefix[start..], 0, 13.);
+            if right > left {
+                c.rect(left, 61., right - left, 20., 2., 0xff375a83);
+            }
+            if query.is_empty() {
+                c.text(40., 76., 380., "App suchen …", 0, 13., DIM);
+            } else {
+                c.text(36., 76., 392., &query[start..], 0, 13., WHITE);
+                c.text(443., 77., 22., "×", 0, 17., DIM);
+            }
+            if lo == hi {
+                c.rect(right, 62., 1.4, 18., 0.6, 0xffa6d4ff);
+            }
             let count = p.matches().count();
             let label = if count == 0 {
                 String::new()
