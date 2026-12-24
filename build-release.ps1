@@ -19,8 +19,10 @@ foreach ($relativePath in $manifestPaths) {
         throw "Manifest fehlt: $relativePath"
     }
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    if ([string]$manifest.version -ne $Version) {
-        throw "Versionskonflikt in ${relativePath}: $($manifest.version) statt $Version"
+    # Desktop and browser components have independent release versions.
+    $expectedVersion = if ($relativePath -eq 'manifest.json') { $Version } else { '1.5.1' }
+    if ([string]$manifest.version -ne $expectedVersion) {
+        throw "Versionskonflikt in ${relativePath}: $($manifest.version) statt $expectedVersion"
     }
 }
 
