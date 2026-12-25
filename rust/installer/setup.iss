@@ -1,8 +1,8 @@
 [Setup]
 AppId=MuusyIslandRust2
 AppName=Muusy Island
-AppVersion=2.0.0 Alpha 13
-VersionInfoVersion=2.0.0.13
+AppVersion=2.0.0 Alpha 14
+VersionInfoVersion=2.0.0.14
 AppPublisher=Marvin2026B
 AppPublisherURL=https://github.com/Marvin2026B/Muusy-Island
 AppSupportURL=https://github.com/Marvin2026B/Muusy-Island/issues

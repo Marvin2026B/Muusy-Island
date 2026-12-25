@@ -35,6 +35,7 @@ use std::collections::HashMap;
 pub struct Art {
     pub compact: Option<(String, Pixmap)>,
     pub fonts: Vec<FontVec>,
+    runs: fallback_text::Runs,
     cache: HashMap<(usize, char, u32), (Metrics, Vec<u8>)>,
     pub cover: Pixmap,
     pub icons: Vec<Option<Pixmap>>,
@@ -84,6 +85,7 @@ impl Art {
         Self {
             compact: None,
             fonts,
+            runs: Default::default(),
             cache: HashMap::new(),
             cover: fallback(),
             icons: icons(cfg),
@@ -167,7 +169,23 @@ impl Canvas<'_> {
             None,
         )
     }
+    fn needs_fallback(&self, s: &str, f: usize) -> bool {
+        s.chars().take(240).any(|ch| {
+            if ch.is_ascii() {
+                return false;
+            }
+            let needs_shaping = matches!(ch as u32,
+                0x300..=0x36f | 0x590..=0xeff | 0x1d400..=0x1d7ff |
+                0xfe00..=0xfe0f | 0xff01..=0xff5e | 0x1f000..=0x1faff);
+            needs_shaping || self.art.fonts[f].glyph_id(ch).0 == 0
+        })
+    }
     fn measure(&self, s: &str, f: usize, size: f32) -> f32 {
+        if self.needs_fallback(s, f) {
+            if let Some(run) = self.art.runs.get(s, f, size, 768.) {
+                return run.advance;
+            }
+        }
         let font = &self.art.fonts[f];
         let scaled =
             font.as_scaled(size * font.height_unscaled() / font.units_per_em().unwrap_or(2048.));
@@ -226,9 +244,21 @@ impl Canvas<'_> {
         let mut x = (x + self.x).round();
         let right = x + max;
         let base = (y + self.y).round() as i32;
-        let [alpha, r, g, b] = c.to_be_bytes();
         if self.art.cache.len() > 3200 {
             self.art.cache.clear()
+        }
+        if self.needs_fallback(t, font) {
+            if let Some(run) = self.art.runs.get(t, font, size, max) {
+                paint_mask(
+                    &mut self.p,
+                    x as i32,
+                    base - run.ascent,
+                    run.width,
+                    &run.mask,
+                    c,
+                );
+                return;
+            }
         }
         let needs_ellipsis = self.measure(t, font, size) > max;
         let mut chars = t.chars().take(240).peekable();
@@ -244,30 +274,39 @@ impl Canvas<'_> {
                 .cache
                 .entry((font, ch, size.to_bits()))
                 .or_insert_with(|| rasterize(f, ch, size));
-            let wide = self.p.width() as i32;
-            let high = self.p.height() as i32;
-            for (i, &a) in v.iter().enumerate() {
-                if a == 0 {
-                    continue;
-                }
-                let px = x.round() as i32 + m.xmin + (i % m.width) as i32;
-                let py = base - m.ymin - m.height as i32 + (i / m.width) as i32;
-                if px < 0 || py < 0 || px >= wide || py >= high {
-                    continue;
-                }
-                let offset = ((py * wide + px) * 4) as usize;
-                let a = a as u32 * alpha as u32 / 255;
-                for (dst, src) in self.p.data_mut()[offset..offset + 4]
-                    .iter_mut()
-                    .zip([r, g, b, 255])
-                {
-                    *dst = ((src as u32 * a + *dst as u32 * (255 - a) + 127) / 255) as u8
-                }
-            }
+            paint_mask(
+                &mut self.p,
+                x.round() as i32 + m.xmin,
+                base - m.ymin - m.height as i32,
+                m.width,
+                v,
+                c,
+            );
             x += m.advance_width;
             if trunc || x >= right {
                 break;
             }
+        }
+    }
+}
+fn paint_mask(p: &mut Pixmap, x: i32, y: i32, width: usize, mask: &[u8], color: u32) {
+    let [alpha, r, g, b] = color.to_be_bytes();
+    let wide = p.width() as i32;
+    let high = p.height() as i32;
+    let data = p.data_mut();
+    for (i, &coverage) in mask.iter().enumerate() {
+        if coverage == 0 {
+            continue;
+        }
+        let px = x + (i % width) as i32;
+        let py = y + (i / width) as i32;
+        if px < 0 || py < 0 || px >= wide || py >= high {
+            continue;
+        }
+        let offset = ((py * wide + px) * 4) as usize;
+        let a = coverage as u32 * alpha as u32 / 255;
+        for (dst, src) in data[offset..offset + 4].iter_mut().zip([r, g, b, 255]) {
+            *dst = ((src as u32 * a + *dst as u32 * (255 - a) + 127) / 255) as u8
         }
     }
 }

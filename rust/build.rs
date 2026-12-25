@@ -14,8 +14,8 @@ fn main() {
         out.join("app.rc"),
         r#"1 ICON "assets/muusy-island-icon.ico"
 1 VERSIONINFO
-FILEVERSION 2,0,0,13
-PRODUCTVERSION 2,0,0,13
+FILEVERSION 2,0,0,14
+PRODUCTVERSION 2,0,0,14
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -24,9 +24,9 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "ProductName", "Muusy Island"
-   VALUE "ProductVersion", "2.0.0 Alpha 13"
+   VALUE "ProductVersion", "2.0.0 Alpha 14"
    VALUE "FileDescription", "Muusy Island"
-   VALUE "FileVersion", "2.0.0.13"
+   VALUE "FileVersion", "2.0.0.14"
    VALUE "OriginalFilename", "MuusyIsland2.exe"
   END
  END

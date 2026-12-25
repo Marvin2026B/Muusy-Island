@@ -16,6 +16,7 @@ use windows_sys::Win32::{
 };
 mod bridge;
 mod draw;
+mod fallback_text;
 mod media;
 mod motion;
 mod os;
@@ -1434,6 +1435,11 @@ unsafe fn run() {
         a.status.clear();
         a.until = Instant::now();
         a.state = json!({"title":"The One That Got Away (Hardstyle)","artist":"prodArvee","current":107,"duration":188,"playing":true,"liked":1,"queue":[{"title":"Break the Rules","artist":"Hardstyle"},{"title":"You Don't Know Me","artist":"Hoshikuma Minami"},{"title":"The One That Got Away","artist":"prodArvee"}]});
+        if args.iter().any(|arg| arg == "--check-fonts") {
+            a.state["title"] = json!("𝐭𝐫𝐞𝐢𝐭 - 𝐋'𝐚𝐦𝐨𝐮𝐫 𝐓𝐨𝐮𝐣𝐨𝐮𝐫𝐬 𝐇𝐚𝐫𝐝𝐭𝐞𝐤𝐤");
+            a.state["artist"] = json!("東京 · 서울 · 北京");
+            a.state["queue"] = json!([{"title":"𝐭𝐫𝐞𝐢𝐭 - 𝐋'𝐚𝐦𝐨𝐮𝐫 𝐓𝐨𝐮𝐣𝐨𝐮𝐫𝐬 𝐇𝐚𝐫𝐝𝐭𝐞𝐤𝐤 (𝐒𝐔𝐏𝐄𝐑 𝐒𝐋𝐎𝐖𝐄𝐃)","artist":"Empty"},{"title":"東京の夜 · 서울 · 中文 · 🎵","artist":"Österreich"},{"title":"مرحبا بالعالم · नमस्ते","artist":"音楽"}]);
+        }
         a.cfg["size"] = json!("Compact");
         a.art.cover =
             draw::picture(include_bytes!("../assets/muusy-island-icon.ico"), 48, 13.).unwrap();
