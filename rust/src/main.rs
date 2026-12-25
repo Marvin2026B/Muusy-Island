@@ -107,6 +107,52 @@ fn layer_channels() {
     copy_bgra(&[1, 2, 3, 4, 50, 60, 70, 80], &mut dst);
     assert_eq!(dst, [3, 2, 1, 4, 70, 60, 50, 80]);
 }
+#[derive(Clone, Copy)]
+struct Drag {
+    anchor: (i32, i32),
+    threshold: (i32, i32),
+}
+impl Drag {
+    fn position(self, start: (i32, i32), pt: POINT, moved: bool) -> Option<(i32, i32)> {
+        let dx = pt.x - start.0;
+        let dy = pt.y - start.1;
+        if !moved && dx.abs() < self.threshold.0 && dy.abs() < self.threshold.1 {
+            return None;
+        }
+        Some((self.anchor.0 + dx, self.anchor.1 + dy))
+    }
+}
+unsafe fn drag_interrupted() -> bool {
+    [VK_ESCAPE, VK_MENU, VK_LWIN, VK_RWIN]
+        .into_iter()
+        .any(|key| GetAsyncKeyState(key as i32) < 0)
+}
+unsafe fn primary_down() -> bool {
+    let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+        VK_RBUTTON
+    } else {
+        VK_LBUTTON
+    };
+    GetAsyncKeyState(key as i32) < 0
+}
+#[test]
+fn drag_uses_fixed_screen_anchor() {
+    let drag = Drag {
+        anchor: (1258, 22),
+        threshold: (5, 5),
+    };
+    let start = (1200, 31);
+    assert_eq!(drag.position(start, POINT { x: 1203, y: 34 }, false), None);
+    assert_eq!(
+        drag.position(start, POINT { x: 1190, y: 48 }, false),
+        Some((1248, 39))
+    );
+    assert_eq!(
+        drag.position(start, POINT { x: 1200, y: 31 }, true),
+        Some(drag.anchor)
+    );
+}
+
 struct App {
     catalog: Option<Receiver<Vec<V>>>,
     installed: Vec<V>,
@@ -145,7 +191,7 @@ struct App {
     closing: bool,
     cursor: (f32, f32),
     scrub: Option<V>,
-    drag: Option<(i32, i32)>,
+    drag: Option<Drag>,
     pos: (i32, i32),
     hidden: bool,
     meter: Option<windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation>,
@@ -254,6 +300,18 @@ impl App {
                 x.clamp(r.left, (r.right - ww).max(r.left)),
                 y.clamp(r.top, (r.bottom - hh).max(r.top)),
             )
+        }
+    }
+    unsafe fn check_anchor(&mut self) {
+        // Windows may reposition an idle layered window without a redraw.
+        if self.drag.is_none() && !self.settings && !self.morph.active && self.scrub.is_none() {
+            let mut bounds = zeroed();
+            let (x, y) = self.origin();
+            if GetWindowRect(self.hwnd, &mut bounds) != 0
+                && (bounds.left, bounds.top) != (x - self.px(16), y - self.px(16))
+            {
+                self.dirty = true;
+            }
         }
     }
     unsafe fn draw(&mut self) {
@@ -848,11 +906,24 @@ impl App {
         let queue = (189.0..255.).contains(&y) && dx.abs() < 185.;
         let dock = (y - 295.).abs() < 25. && dx.abs() < 135.;
         if !(transport || queue || dock) {
+            if self.drag.is_some() || !primary_down() || drag_interrupted() {
+                return;
+            }
+            SetCapture(self.hwnd);
+            if GetCapture() != self.hwnd {
+                return;
+            }
             self.drop_limit = None;
             self.drag_start = (pt.x, pt.y);
             self.moved = false;
-            self.drag = Some((pt.x - self.pos.0, pt.y - self.pos.1));
-            SetCapture(self.hwnd);
+            let min = self.px(6);
+            self.drag = Some(Drag {
+                anchor: self.pos,
+                threshold: (
+                    GetSystemMetrics(SM_CXDRAG).max(min),
+                    GetSystemMetrics(SM_CYDRAG).max(min),
+                ),
+            });
             return;
         }
         if self.morph.fade < 0.25 {
@@ -892,12 +963,23 @@ impl App {
             }
         }
     }
+    unsafe fn cancel_drag(&mut self) {
+        if let Some(drag) = self.drag {
+            self.pos = drag.anchor;
+            self.spring = (0., 0.);
+            self.end_drag();
+            self.dirty = true;
+        }
+    }
     unsafe fn end_drag(&mut self) {
         self.drag = None;
         self.drop_limit = None;
         self.moved = false;
         self.armed = false;
-        ReleaseCapture();
+        self.arm_scale = 0.;
+        if GetCapture() == self.hwnd {
+            ReleaseCapture();
+        }
         if !self.drop_hwnd.is_null() {
             DestroyWindow(self.drop_hwnd);
             self.drop_hwnd = null_mut()
@@ -1058,16 +1140,19 @@ impl App {
             return;
         }
         let mut pt = zeroed();
-        GetCursorPos(&mut pt);
-        let mut speed = (0., 0.);
-        if let Some((x, y)) = self.drag {
-            if GetCapture() != self.hwnd {
-                self.end_drag();
-                return;
+        if GetCursorPos(&mut pt) == 0 {
+            self.cancel_drag();
+            if self.dirty {
+                self.draw()
             }
-            self.moved |= (pt.x - self.drag_start.0).abs() + (pt.y - self.drag_start.1).abs() > 4;
-            if self.moved {
-                let next = (pt.x - x, pt.y - y);
+            return;
+        }
+        let mut speed = (0., 0.);
+        if let Some(drag) = self.drag {
+            if GetCapture() != self.hwnd || drag_interrupted() || !primary_down() {
+                self.cancel_drag();
+            } else if let Some(next) = drag.position(self.drag_start, pt, self.moved) {
+                self.moved = true;
                 speed = (1., 1.);
                 self.pos = next;
                 self.drop_target(pt, dt);
@@ -1143,9 +1228,15 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: usize, lp: isize) -> isize
             PostQuitMessage(0);
             0
         }
-        WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_DPICHANGED => {
-            PostMessageW(h, WM_APP + 7, wp, 0);
+        WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_DPICHANGED | WM_SETTINGCHANGE => {
+            if msg != WM_SETTINGCHANGE || wp == SPI_SETWORKAREA as usize {
+                PostMessageW(h, WM_APP + 7, msg as usize, 0);
+            }
             0
+        }
+        WM_CANCELMODE | WM_ACTIVATEAPP if wp == 0 => {
+            PostMessageW(h, WM_APP + 8, 0, 0);
+            DefWindowProcW(h, msg, wp, lp)
         }
         WM_NCHITTEST => HTCLIENT as isize,
         _ => DefWindowProcW(h, msg, wp, lp),
@@ -1286,6 +1377,52 @@ unsafe fn run() {
         scale: GetDpiForWindow(hwnd) as f32 / 96.,
     };
     a.align();
+    if preview && args.iter().any(|arg| arg == "--check-position") {
+        // Exercise the real layered window privately. Never show, activate or save it.
+        let original = a.cfg.clone();
+        let anchor = a.pos;
+        a.draw();
+        let bounds = || {
+            let mut r: RECT = zeroed();
+            assert_ne!(GetWindowRect(hwnd, &mut r), 0);
+            (r.left, r.top)
+        };
+        let expected = bounds();
+        assert_eq!(expected, (a.origin().0 - a.px(16), a.origin().1 - a.px(16)));
+        for delta in [17, -23, 41] {
+            assert_ne!(
+                SetWindowPos(
+                    hwnd,
+                    null_mut(),
+                    expected.0 + delta,
+                    expected.1 + delta,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+                ),
+                0
+            );
+            assert_ne!(bounds(), expected);
+            a.check_anchor();
+            assert!(a.dirty);
+            a.draw();
+            assert_eq!(bounds(), expected);
+            a.drag = Some(Drag {
+                anchor,
+                threshold: (6, 6),
+            });
+            a.moved = true;
+            a.pos = (anchor.0 + delta, anchor.1 + delta);
+            a.draw();
+            a.cancel_drag();
+            a.draw();
+            assert_eq!(a.pos, anchor);
+            assert_eq!(bounds(), expected);
+            assert_eq!(a.cfg, original);
+        }
+        std::fs::write("position-test.txt",format!("anchor={anchor:?} window={expected:?} 3 external moves and 3 cancelled drags restored")).unwrap();
+        return;
+    }
     if preview {
         // Exercise settings state transitions without writing preferences.
         a.settings = true;
@@ -1482,6 +1619,7 @@ unsafe fn run() {
                 && IsIconic(hwnd) == 0
                 && GetLastActivePopup(hwnd) == hwnd
             {
+                a.check_anchor();
                 SetWindowPos(
                     hwnd,
                     HWND_TOPMOST,
@@ -1599,13 +1737,8 @@ unsafe fn run() {
                         next_frame = next_frame.min(last + Duration::from_millis(8));
                     }
                     WM_LBUTTONDOWN => {
-                        let mut pt = POINT {
-                            x: msg.lParam as i16 as i32,
-                            y: (msg.lParam >> 16) as i16 as i32,
-                        };
-                        if ClientToScreen(hwnd, &mut pt) == 0 {
-                            continue;
-                        }
+                        // MSG.pt is the screen position when Windows queued the event.
+                        let pt = msg.pt;
                         let (x, y) = a.origin();
                         a.cursor = ((pt.x - x) as f32 / a.scale, (pt.y - y) as f32 / a.scale);
                         next_frame = Instant::now();
@@ -1614,6 +1747,7 @@ unsafe fn run() {
                         continue;
                     }
                     WM_RBUTTONUP => {
+                        a.cancel_drag();
                         a.settings(!a.settings);
                         next_frame = Instant::now();
                         last = next_frame;
@@ -1648,23 +1782,21 @@ unsafe fn run() {
                         continue;
                     }
                     WM_LBUTTONUP if a.drag.is_some() => {
-                        // WM_LBUTTONUP carries the release position even between two rendered frames.
-                        let mut pt = POINT {
-                            x: msg.lParam as i16 as i32,
-                            y: (msg.lParam >> 16) as i16 as i32,
-                        };
-                        if ClientToScreen(hwnd, &mut pt) != 0 && GetCapture() == hwnd {
-                            a.moved |=
-                                (pt.x - a.drag_start.0).abs() + (pt.y - a.drag_start.1).abs() > 4;
-                            if a.moved {
-                                if let Some((dx, dy)) = a.drag {
-                                    a.pos = (pt.x - dx, pt.y - dy);
-                                }
-                                a.drop_target(pt, 0.)
-                            }
+                        let pt = msg.pt;
+                        let drag = a.drag.unwrap();
+                        // A release alone must never start a move or write settings.
+                        if !a.moved || GetCapture() != hwnd || drag_interrupted() {
+                            a.cancel_drag();
+                            next_frame = Instant::now();
+                            continue;
                         }
-                        let moved = a.moved;
-                        let close = moved && a.armed && GetCapture() == hwnd;
+                        let Some(next) = drag.position(a.drag_start, pt, false) else {
+                            a.cancel_drag();
+                            continue;
+                        };
+                        a.pos = next;
+                        a.drop_target(pt, 0.);
+                        let close = a.armed;
                         let visible_y = a.origin().1;
                         if close {
                             let r = area(pt.x, pt.y);
@@ -1680,9 +1812,6 @@ unsafe fn run() {
                         a.end_drag();
                         if close {
                             a.exit_at = Some(a.time);
-                            continue;
-                        }
-                        if !moved {
                             continue;
                         }
                         a.pos.1 = visible_y;
@@ -1779,6 +1908,7 @@ unsafe fn run() {
                         continue;
                     }
                     WM_HOTKEY => {
+                        a.cancel_drag();
                         if (101..104).contains(&msg.wParam) {
                             a.action(["play", "prev", "next"][msg.wParam - 101], "")
                         } else {
@@ -1789,10 +1919,18 @@ unsafe fn run() {
                         }
                         continue;
                     }
+                    n if n == WM_APP + 8 => {
+                        a.cancel_drag();
+                        continue;
+                    }
                     n if n == WM_APP + 7 => {
-                        a.scale = GetDpiForWindow(hwnd) as f32 / 96.;
+                        if msg.wParam == WM_DEVICECHANGE as usize {
+                            a.meter = media::meter();
+                            continue;
+                        }
+                        a.cancel_drag();
+                        a.scale = GetDpiForWindow(hwnd).max(96) as f32 / 96.;
                         a.align();
-                        a.meter = media::meter();
                         continue;
                     }
                     _ => {}

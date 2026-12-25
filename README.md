@@ -8,7 +8,7 @@ Control YouTube Music, Spotify and VLC from a compact Windows desktop player. Pi
 
 ## [Download Muusy Island for Windows 11](https://github.com/Marvin2026B/Muusy-Island/releases/latest/download/Muusy-Island-Setup.exe)
 
-**2.0 Alpha 12 · Rust · Windows x64** · [Release notes and checksums](https://github.com/Marvin2026B/Muusy-Island/releases/latest)
+**2.0 Alpha 13 · Rust · Windows x64** · [Release notes and checksums](https://github.com/Marvin2026B/Muusy-Island/releases/latest)
 
 1. Close any running Island, download **Muusy-Island-Setup.exe**, then open it.
 2. Click **Install** and **Finish**. The app starts automatically. Look at the top edge of your screen or use the Muusy Island desktop shortcut.
