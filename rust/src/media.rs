@@ -201,6 +201,8 @@ pub fn start(bus: bridge::Shared, mut cfg: V) -> (Sender<V>, Receiver<Event>) {
         let mut old = String::new();
         let mut last_cover = String::new();
         let mut rpc = crate::rpc::Presence::default();
+        let check_rpc = std::env::args().any(|a| a == "--check-discord");
+        let mut last_status = "";
         loop {
             if manager.is_none() {
                 manager = Manager::RequestAsync().and_then(|r| r.join()).ok()
@@ -247,10 +249,23 @@ pub fn start(bus: bridge::Shared, mut cfg: V) -> (Sender<V>, Receiver<Event>) {
                 clock = Clock::default()
             }
             old = st(&state, "title").into();
-            if owner && cfg["presence"] != false {
+            if owner && cfg["presence"] == true {
                 rpc.update(&state, st(&cfg, "discordApplicationId"))
             } else {
                 rpc = Default::default()
+            }
+            if owner && cfg["presence"] == true {
+                let status = rpc.status();
+                if check_rpc && last_status != status {
+                    let _ = std::fs::write(
+                        os::dir().join("discord-check.txt"),
+                        format!("{} {} {}", std::process::id(), bridge::now(), status),
+                    );
+                    last_status = status;
+                }
+                if state.is_object() {
+                    state["discordStatus"] = json!(status);
+                }
             }
             if tx.send((state, image, owner)).is_err() {
                 break;

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>2.0 Alpha 14</strong>　·　Windows 11 x64　·　Rust　·　MIT
+  <strong>2.0 Alpha 15</strong>　·　Windows 11 x64　·　Rust　·　MIT
 </p>
 <p align="center">
   <a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest/download/Muusy-Island-Setup.exe"><strong>Windows-Setup herunterladen</strong></a>　·　<a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest">Release &amp; Prüfsummen</a>　·　<a href="rust/README.md">English guide</a>
@@ -49,6 +49,10 @@ Das Setup enthält alle vier Browser-Erweiterungen in Version 1.5.9. Wenn diese 
 ![Suche nach Windows-Apps und Verknüpfungen](rust/docs/picker.png)
 
 </details>
+
+## Discord Rich Presence
+
+Öffne per Rechtsklick **Wiedergabe**, aktiviere **Discord Rich Presence** und klicke auf **Speichern**. Sobald Musik läuft, zeigt **Bestätigt** an, dass Discord die aktuelle Aktivität angenommen hat. Wer Titel, Künstler und Fortschritt sieht, hängt von deinen Discord-Einstellungen ab. Bei einer Neuinstallation ist die Funktion ausgeschaltet.
 
 ## Updates und Datenschutz
 

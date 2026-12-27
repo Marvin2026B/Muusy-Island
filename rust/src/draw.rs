@@ -329,6 +329,30 @@ pub fn render(a: &mut App) -> Pixmap {
     };
     if a.settings && a.picker.is_none() {
         settings(&mut c, &a.draft, a.tab, a.record, &a.status);
+        if a.tab == 1 && a.draft["presence"] == true {
+            let status = if a.cfg["presence"] != true
+                || a.draft["discordApplicationId"] != a.cfg["discordApplicationId"]
+            {
+                "Speichern zum Aktivieren"
+            } else {
+                a.state["discordStatus"]
+                    .as_str()
+                    .unwrap_or("Warte auf Musik")
+            };
+            c.text(
+                54.,
+                441.,
+                245.,
+                status,
+                0,
+                11.,
+                if status == "Bestätigt" {
+                    0xff79d9a8
+                } else {
+                    DIM
+                },
+            );
+        }
         return c.p;
     }
     let cacheable = a.time - a.track_at > 0.42 && !a.settings && h == 74. && !a.morph.active;

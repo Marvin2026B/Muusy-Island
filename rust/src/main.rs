@@ -1105,6 +1105,10 @@ impl App {
             self.dirty = true
         }
         while let Ok((state, img, owner)) = self.rx.try_recv() {
+            if self.settings && self.state["discordStatus"] != state["discordStatus"] {
+                self.dirty = true;
+                self.panel_cache = None;
+            }
             if img.is_some() {
                 self.art.compact = None;
                 self.dirty = true
