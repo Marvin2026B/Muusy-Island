@@ -173,8 +173,8 @@ struct App {
     owner: bool,
     tx: Sender<V>,
     rx: Receiver<media::Event>,
-    bat: Receiver<String>,
-    battery: String,
+    bat: Receiver<Vec<os::Battery>>,
+    battery: Vec<os::Battery>,
     settings: bool,
     tab: usize,
     record: Option<usize>,
@@ -1138,8 +1138,8 @@ impl App {
             self.state = state;
         }
         while let Ok(v) = self.bat.try_recv() {
+            self.dirty |= self.battery != v;
             self.battery = v;
-            self.dirty = true
         }
         if self.hidden {
             return;
@@ -1317,12 +1317,20 @@ unsafe fn run() {
     };
     let (tx, rx) = media::start(bus.clone(), cfg.clone());
     let (sender, bat) = std::sync::mpsc::channel();
+    let (refresh_battery, wake_battery) = std::sync::mpsc::sync_channel(1);
     if !preview {
         std::thread::spawn(move || loop {
             if sender.send(os::battery()).is_err() {
                 break;
             }
-            std::thread::sleep(Duration::from_secs(60));
+            match wake_battery.recv_timeout(Duration::from_secs(60)) {
+                Ok(()) => {
+                    std::thread::sleep(Duration::from_secs(2));
+                    let _ = wake_battery.try_recv();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(_) => {}
+            }
         });
     }
     let mut a = App {
@@ -1344,7 +1352,7 @@ unsafe fn run() {
         tx,
         rx,
         bat,
-        battery: String::new(),
+        battery: Vec::new(),
         owner: false,
         settings: false,
         tab: 0,
@@ -1443,6 +1451,10 @@ unsafe fn run() {
             a.state["title"] = json!("𝐭𝐫𝐞𝐢𝐭 - 𝐋'𝐚𝐦𝐨𝐮𝐫 𝐓𝐨𝐮𝐣𝐨𝐮𝐫𝐬 𝐇𝐚𝐫𝐝𝐭𝐞𝐤𝐤");
             a.state["artist"] = json!("東京 · 서울 · 北京");
             a.state["queue"] = json!([{"title":"𝐭𝐫𝐞𝐢𝐭 - 𝐋'𝐚𝐦𝐨𝐮𝐫 𝐓𝐨𝐮𝐣𝐨𝐮𝐫𝐬 𝐇𝐚𝐫𝐝𝐭𝐞𝐤𝐤 (𝐒𝐔𝐏𝐄𝐑 𝐒𝐋𝐎𝐖𝐄𝐃)","artist":"Empty"},{"title":"東京の夜 · 서울 · 中文 · 🎵","artist":"Österreich"},{"title":"مرحبا بالعالم · नमस्ते","artist":"音楽"}]);
+        }
+        if args.iter().any(|arg| arg == "--check-battery") {
+            a.battery = os::battery();
+            std::fs::write("battery.txt", format!("{:?}", a.battery)).unwrap();
         }
         a.cfg["size"] = json!("Compact");
         a.art.cover =
@@ -1935,6 +1947,7 @@ unsafe fn run() {
                     }
                     n if n == WM_APP + 7 => {
                         if msg.wParam == WM_DEVICECHANGE as usize {
+                            let _ = refresh_battery.try_send(());
                             a.meter = media::meter();
                             continue;
                         }

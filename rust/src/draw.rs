@@ -316,6 +316,50 @@ pub fn clock(n: f64) -> String {
     let t = n.max(0.) as u64;
     format!("{}:{:02}", t / 60, t % 60)
 }
+fn device_icon(c: &mut Canvas, kind: os::DeviceKind, x: f32, y: f32, color: u32) {
+    use os::DeviceKind::*;
+    let mut path = PathBuilder::new();
+    match kind {
+        Headphones => {
+            path.move_to(1., 10.);
+            path.line_to(1., 7.);
+            path.cubic_to(1., -1., 13., -1., 13., 7.);
+            path.line_to(13., 10.);
+            c.rect(x + 0.3, y + 8., 3.8, 5.5, 1.3, color);
+            c.rect(x + 9.9, y + 8., 3.8, 5.5, 1.3, color);
+        }
+        Mouse => {
+            path.move_to(2., 6.);
+            path.cubic_to(2., -1., 12., -1., 12., 6.);
+            path.line_to(12., 9.);
+            path.cubic_to(12., 15.5, 2., 15.5, 2., 9.);
+            path.close();
+            path.move_to(7., 4.);
+            path.line_to(7., 6.);
+        }
+        Keyboard => {
+            path.push_rect(Rect::from_xywh(0., 3., 15., 9.).unwrap());
+            for i in 0..4 {
+                c.rect(x + 2. + 3.2 * i as f32, y + 5., 1.5, 1.5, 0.3, color);
+            }
+            c.rect(x + 4., y + 8.5, 7., 1.2, 0.6, color);
+        }
+        Other => return,
+    }
+    let stroke = Stroke {
+        width: 1.35,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        ..Default::default()
+    };
+    c.p.stroke_path(
+        &path.finish().unwrap(),
+        &paint(color),
+        &stroke,
+        Transform::from_translate(c.x + x, c.y + y),
+        None,
+    );
+}
 pub fn render(a: &mut App) -> Pixmap {
     let target_time = a.seek_time(a.cursor.0);
     let (width, h) = a.dims();
@@ -756,50 +800,30 @@ pub fn render(a: &mut App) -> Pixmap {
             }
         }
         c.stamp("queue", x, 173.);
-        for (i, item) in a
-            .battery
-            .split("   ")
-            .filter(|s| !s.is_empty())
-            .take(3)
-            .enumerate()
-        {
-            let charging = item.ends_with(" +");
-            let level = item
-                .trim_end_matches(" +")
-                .trim_end_matches('%')
-                .split_whitespace()
-                .last()
-                .unwrap_or("0")
-                .parse::<u32>()
-                .unwrap_or(0)
-                .min(100);
-            let left = x + 170. + i as f32 * 68.;
-            let col = if charging {
+        let mut right = x + 370.;
+        for item in a.battery.iter().rev() {
+            let col = if item.charging {
                 0xff68e38a
-            } else if level <= 20 {
+            } else if item.level <= 20 {
                 0xffff8285
             } else {
-                DIM
+                0xc7ffffff
             };
-            c.rect(left, 176., 18., 9., 2., 0x44ffffff);
+            let text = format!("{}%{}", item.level, if item.charging { " +" } else { "" });
+            let left = right - c.measure(&text, 0, 10.).ceil() - 43.;
+            device_icon(&mut c, item.kind, left, 173., col);
+            c.rect(left + 18., 176., 19., 9., 2.5, 0x55ffffff);
             c.rect(
-                left + 1.,
-                177.,
-                (16. * level as f32 / 100.).max(1.5),
-                7.,
+                left + 19.5,
+                177.5,
+                (16. * item.level as f32 / 100.).max(1.5),
+                6.,
                 1.,
                 col,
             );
-            c.rect(left + 19., 179., 1., 3., 0., col);
-            c.text(
-                left + 24.,
-                184.,
-                44.,
-                &format!("{level}%{}", if charging { " +" } else { "" }),
-                0,
-                10.,
-                col,
-            )
+            c.rect(left + 38., 179., 1.5, 3., 0.75, col);
+            c.text(left + 43., 184., 43., &text, 0, 10., col);
+            right = left - 12.;
         }
         if st(&v["queue"][0], "title").is_empty() {
             c.text(

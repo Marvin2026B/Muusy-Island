@@ -283,73 +283,192 @@ pub fn prism(on: bool) -> bool {
         .spawn()
         .is_ok()
 }
-pub unsafe fn battery() -> String {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DeviceKind {
+    Headphones,
+    Mouse,
+    Keyboard,
+    Other,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub kind: DeviceKind,
+    pub level: u8,
+    pub charging: bool,
+}
+
+#[derive(Default)]
+struct Container {
+    connected: Option<bool>,
+    level: Option<u8>,
+    class: u32,
+    audio: bool,
+    mouse: bool,
+    keyboard: bool,
+    hid: Option<Battery>,
+}
+impl Container {
+    fn observe(&mut self, flag: Option<u8>, level: Option<u8>) {
+        if let Some(flag) = flag {
+            self.connected = Some(self.connected == Some(true) || flag != 0);
+        }
+        self.level = self.level.max(level.filter(|v| *v <= 100));
+    }
+    fn kind(&self) -> DeviceKind {
+        match ((self.class >> 8) & 31, self.class & 0xc0) {
+            (4, _) => DeviceKind::Headphones,
+            (5, 128) => DeviceKind::Mouse,
+            (5, 64) => DeviceKind::Keyboard,
+            _ if self.mouse => DeviceKind::Mouse,
+            _ if self.keyboard => DeviceKind::Keyboard,
+            _ if self.audio => DeviceKind::Headphones,
+            _ => DeviceKind::Other,
+        }
+    }
+    fn reading(&self) -> Option<Battery> {
+        if self.connected == Some(false) {
+            return None;
+        }
+        self.level
+            .map(|level| Battery {
+                kind: self.kind(),
+                level,
+                charging: false,
+            })
+            .or(self.hid)
+    }
+}
+type Containers = std::collections::HashMap<[u8; 16], Container>;
+unsafe fn prop<const N: usize>(
+    set: HDEVINFO,
+    info: &SP_DEVINFO_DATA,
+    id: u128,
+    pid: u32,
+) -> Option<[u8; N]> {
+    let key = DEVPROPKEY {
+        fmtid: windows_sys::core::GUID::from_u128(id),
+        pid,
+    };
+    let mut buf = [0; N];
+    let (mut ty, mut len) = (0, 0);
+    (SetupDiGetDevicePropertyW(
+        set,
+        info,
+        &key,
+        &mut ty,
+        buf.as_mut_ptr(),
+        N as u32,
+        &mut len,
+        0,
+    ) != 0
+        && len as usize == N)
+        .then_some(buf)
+}
+unsafe fn group(set: HDEVINFO, info: &SP_DEVINFO_DATA) -> Option<[u8; 16]> {
+    let id = prop::<16>(set, info, 0x8c7ed2063f8a4827b3abae9e1faefc6c, 2)?;
+    (id != [0; 16] && id != 0xffffffffffffffffu128.to_be_bytes()).then_some(id)
+}
+fn summarize(map: &Containers) -> Vec<Battery> {
+    let mut result: Vec<_> = map.values().filter_map(Container::reading).collect();
+    result.sort_by_key(|b| (b.kind, b.level, !b.charging));
+    result.dedup_by_key(|b| b.kind);
+    result.truncate(3);
+    result
+}
+pub unsafe fn battery() -> Vec<Battery> {
     let set = SetupDiGetClassDevsW(null(), null(), null_mut(), DIGCF_ALLCLASSES | DIGCF_PRESENT);
-    if set == (-1isize) {
-        return String::new();
+    if set == -1isize {
+        return vec![];
     }
     let mut info: SP_DEVINFO_DATA = zeroed();
     info.cbSize = size_of::<SP_DEVINFO_DATA>() as u32;
-    let mut entries = Vec::new();
+    let mut map = Containers::new();
     for i in 0..4096 {
         if SetupDiEnumDeviceInfo(set, i, &mut info) == 0 {
             break;
         }
-        let prop = |id, pid| {
-            let key = DEVPROPKEY {
-                fmtid: windows_sys::core::GUID::from_u128(id),
-                pid,
-            };
-            let mut buf = [0u8; 512];
-            let mut ty = 0;
-            let mut size = 0;
-            if SetupDiGetDevicePropertyW(
-                set,
-                &info,
-                &key,
-                &mut ty,
-                buf.as_mut_ptr(),
-                512,
-                &mut size,
-                0,
-            ) == 0
-            {
-                None
-            } else {
-                Some(buf[..size as usize].to_vec())
-            }
+        // Bluetooth can expose the level on an inactive hands-free service and
+        // the connection on a different node of the same physical device.
+        let Some(id) = group(set, &info) else {
+            continue;
         };
-        if let Some(b) =
-            prop(0x104ea3196ee24701bd478ddbf425bbe5, 2).filter(|v| v.len() == 1 && v[0] <= 100)
-        {
-            if prop(0x83da632697a640889453a1923f573b29, 15).is_some_and(|p| p.first() == Some(&0)) {
-                continue;
-            }
-            let label = prop(0xb725f13047ef101aa5f102608c9eebac, 10)
-                .map(|p| {
-                    String::from_utf16_lossy(
-                        &p.chunks_exact(2)
-                            .map(|a| u16::from_le_bytes([a[0], a[1]]))
-                            .collect::<Vec<_>>(),
-                    )
-                    .trim_matches('\0')
-                    .chars()
-                    .take(12)
-                    .collect::<String>()
-                })
-                .unwrap_or_else(|| "Akku".into());
-            entries.push(format!("{} {}%", label, b[0]))
+        let c = map.entry(id).or_default();
+        let g = info.ClassGuid;
+        let guid = (g.data1 as u128) << 96
+            | (g.data2 as u128) << 80
+            | (g.data3 as u128) << 64
+            | u64::from_be_bytes(g.data4) as u128;
+        match guid {
+            0x4d36e96be32511cebfc108002be10318 => c.keyboard = true,
+            0x4d36e96fe32511cebfc108002be10318 => c.mouse = true,
+            0xc166523cfe0c4a94a586f1a80cfbbf3e => c.audio = true,
+            _ => {}
+        }
+        let level = prop::<1>(set, &info, 0x104ea3196ee24701bd478ddbf425bbe5, 2);
+        let flag = prop::<1>(set, &info, 0x83da632697a640889453a1923f573b29, 15);
+        c.observe(flag.map(|a| a[0]), level.map(|a| a[0]));
+        if let Some(raw) = prop::<4>(set, &info, 0x2bd67d8b8beb48d587e06cda3428040a, 10) {
+            c.class = c.class.max(u32::from_le_bytes(raw));
         }
     }
     SetupDiDestroyDeviceInfoList(set);
-    hid_batteries(&mut entries);
-    entries.sort();
-    entries.dedup();
-    entries.join("   ")
+    hid_batteries(&mut map);
+    summarize(&map)
+}
+
+#[test]
+fn split_bluetooth_profiles() {
+    for reversed in [false, true] {
+        let mut c = Container {
+            class: 0x240404,
+            ..Default::default()
+        };
+        if reversed {
+            c.observe(Some(1), None)
+        }
+        c.observe(Some(0), Some(50));
+        if !reversed {
+            assert_eq!(c.reading(), None);
+            c.observe(Some(255), None)
+        }
+        c.observe(None, Some(255));
+        assert_eq!(
+            c.reading(),
+            Some(Battery {
+                kind: DeviceKind::Headphones,
+                level: 50,
+                charging: false
+            })
+        );
+    }
+}
+#[test]
+fn battery_priority() {
+    let mut map = Containers::new();
+    for (i, class, level) in [
+        (1, 0x580, 30),
+        (2, 0x540, 90),
+        (3, 0x580, 15),
+        (4, 0x404, 50),
+        (5, 0, 10),
+    ] {
+        map.insert(
+            [i; 16],
+            Container {
+                class,
+                level: Some(level),
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        summarize(&map).iter().map(|b| b.level).collect::<Vec<_>>(),
+        [50, 15, 90]
+    );
 }
 
 use windows_sys::Win32::Devices::HumanInterfaceDevice::*;
-unsafe fn hid_report(handle: HANDLE, prep: PHIDP_PREPARSED_DATA) -> Option<String> {
+unsafe fn hid_report(handle: HANDLE, prep: PHIDP_PREPARSED_DATA) -> Option<Battery> {
     let mut caps = HIDP_CAPS::default();
     if HidP_GetCaps(prep, &mut caps) != HIDP_STATUS_SUCCESS {
         return None;
@@ -428,22 +547,21 @@ unsafe fn hid_report(handle: HANDLE, prep: PHIDP_PREPARSED_DATA) -> Option<Strin
                 len as u32,
             ) == HIDP_STATUS_SUCCESS
                 && charging != 0;
-            let mut text = [0u16; 128];
-            HidD_GetProductString(handle, text.as_mut_ptr().cast(), 256);
-            let name = String::from_utf16_lossy(&text)
-                .trim_matches('\0')
-                .chars()
-                .take(12)
-                .collect::<String>();
-            return Some(format!(
-                "{name} {percent}%{}",
-                if power { " +" } else { "" }
-            ));
+            let kind = match (caps.UsagePage, caps.Usage) {
+                (1, 2) => DeviceKind::Mouse,
+                (1, 6) => DeviceKind::Keyboard,
+                _ => DeviceKind::Other,
+            };
+            return Some(Battery {
+                kind,
+                level: percent as u8,
+                charging: power,
+            });
         }
     }
     None
 }
-unsafe fn hid_batteries(entries: &mut Vec<String>) {
+unsafe fn hid_batteries(entries: &mut Containers) {
     use windows_sys::Win32::Storage::FileSystem::*;
     let mut guid = zeroed();
     HidD_GetHidGuid(&mut guid);
@@ -465,7 +583,16 @@ unsafe fn hid_batteries(entries: &mut Vec<String>) {
         let mut buf = [0u32; 1024];
         let detail = buf.as_mut_ptr().cast::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>();
         (*detail).cbSize = size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as u32;
-        if SetupDiGetDeviceInterfaceDetailW(set, &it, detail, 4096, null_mut(), null_mut()) == 0 {
+        let mut info: SP_DEVINFO_DATA = zeroed();
+        info.cbSize = size_of::<SP_DEVINFO_DATA>() as u32;
+        if SetupDiGetDeviceInterfaceDetailW(set, &it, detail, 4096, null_mut(), &mut info) == 0 {
+            continue;
+        }
+        let Some(id) = group(set, &info) else {
+            continue;
+        };
+        let container = entries.entry(id).or_default();
+        if container.connected == Some(false) || container.reading().is_some() {
             continue;
         }
         let dev = CreateFileW(
@@ -482,8 +609,11 @@ unsafe fn hid_batteries(entries: &mut Vec<String>) {
         }
         let mut prep = 0;
         if HidD_GetPreparsedData(dev, &mut prep) {
-            if let Some(label) = hid_report(dev, prep) {
-                entries.push(label)
+            if let Some(mut item) = hid_report(dev, prep) {
+                if item.kind == DeviceKind::Other {
+                    item.kind = container.kind();
+                }
+                container.hid = Some(item);
             }
             HidD_FreePreparsedData(prep);
         }

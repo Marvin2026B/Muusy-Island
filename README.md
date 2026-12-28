@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>2.0 Alpha 15</strong>　·　Windows 11 x64　·　Rust　·　MIT
+  <strong>2.0 Alpha 16</strong>　·　Windows 11 x64　·　Rust　·　MIT
 </p>
 <p align="center">
   <a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest/download/Muusy-Island-Setup.exe"><strong>Windows-Setup herunterladen</strong></a>　·　<a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest">Release &amp; Prüfsummen</a>　·　<a href="rust/README.md">English guide</a>
@@ -49,6 +49,10 @@ Das Setup enthält alle vier Browser-Erweiterungen in Version 1.5.9. Wenn diese 
 ![Suche nach Windows-Apps und Verknüpfungen](rust/docs/picker.png)
 
 </details>
+
+## Akkuanzeige
+
+Neben **Als Nächstes** siehst du die Akkustände von Kopfhörern, Maus und Tastatur, sofern Windows sie meldet. Bei mehreren Geräten desselben Typs erscheint der niedrigste Akkustand. Rot bedeutet höchstens 20 %, Grün zeigt einen erkannten Ladevorgang an.
 
 ## Discord Rich Presence
 
