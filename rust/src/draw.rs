@@ -360,6 +360,26 @@ fn device_icon(c: &mut Canvas, kind: os::DeviceKind, x: f32, y: f32, color: u32)
         None,
     );
 }
+fn switch(c: &mut Canvas, x: f32, y: f32, width: f32, on: bool) {
+    let h = width * 0.55;
+    c.rect(
+        x,
+        y,
+        width,
+        h,
+        h / 2.,
+        if on { 0xff5865f2 } else { 0xff45474e },
+    );
+    let left = x + if on { width - h } else { 0. };
+    c.rect(
+        left + 2.5,
+        y + 2.5,
+        h - 5.,
+        h - 5.,
+        h / 2.,
+        if on { 0xffffffff } else { 0xffd0d1d6 },
+    );
+}
 pub fn render(a: &mut App) -> Pixmap {
     let target_time = a.seek_time(a.cursor.0);
     let (width, h) = a.dims();
@@ -373,20 +393,23 @@ pub fn render(a: &mut App) -> Pixmap {
     };
     if a.settings && a.picker.is_none() {
         settings(&mut c, &a.draft, a.tab, a.record, &a.status);
-        if a.tab == 1 && a.draft["presence"] == true {
-            let status = if a.cfg["presence"] != true
-                || a.draft["discordApplicationId"] != a.cfg["discordApplicationId"]
+        if a.tab == 1 {
+            let enabled = a.draft["presence"] == true;
+            let status = if enabled != (a.cfg["presence"] == true)
+                || enabled && a.draft["discordApplicationId"] != a.cfg["discordApplicationId"]
             {
-                "Speichern zum Aktivieren"
+                "Änderung mit Speichern übernehmen"
+            } else if !enabled {
+                "Aus · Keine Musikfreigabe durch Muusy"
             } else {
                 a.state["discordStatus"]
                     .as_str()
                     .unwrap_or("Warte auf Musik")
             };
             c.text(
-                54.,
-                441.,
-                245.,
+                25.,
+                469.,
+                285.,
                 status,
                 0,
                 11.,
@@ -709,7 +732,23 @@ pub fn render(a: &mut App) -> Pixmap {
             10.,
             DIM,
         );
-        if Instant::now() < a.until || st(v, "title").is_empty() {
+        let hover_share = share_hit(a.cursor.0 - m, a.cursor.1);
+        if hover_share && Instant::now() >= a.until {
+            let hint = if a.cfg["presence"] == true {
+                "Musik auf Discord ausblenden"
+            } else {
+                "Musik auf Discord zeigen"
+            };
+            c.text(
+                m - c.measure(hint, 1, 10.) / 2.,
+                96.,
+                215.,
+                hint,
+                1,
+                10.,
+                0xffb8bfff,
+            );
+        } else if Instant::now() < a.until || st(v, "title").is_empty() {
             let status = if Instant::now() < a.until {
                 a.status.as_str()
             } else {
@@ -861,8 +900,29 @@ pub fn render(a: &mut App) -> Pixmap {
                 DIM,
             )
         }
-        for i in 0..5 {
-            let xx = m + [-110., -56., -2., 52., 110.][i];
+        let sx = m + SHARE_CENTER;
+        let enabled = a.cfg["presence"] == true;
+        c.rect(
+            sx - 32.,
+            271.,
+            64.,
+            48.,
+            14.,
+            if hover_share { 0x26ffffff } else { 0x10ffffff },
+        );
+        switch(&mut c, sx - 17., 278., 34., enabled);
+        let label = if enabled { "Discord an" } else { "Discord aus" };
+        c.text(
+            sx - c.measure(label, 1, 9.) / 2.,
+            311.,
+            60.,
+            label,
+            1,
+            9.,
+            if enabled { 0xffbdc4ff } else { DIM },
+        );
+        for (i, center) in DOCK_CENTERS.iter().enumerate() {
+            let xx = m + center;
             let hot = (a.cursor.0 - xx).abs() < 24. && (a.cursor.1 - 295.).abs() < 24.;
             if i == 4 {
                 c.stamp("gear", xx - 24., 271.)
@@ -1012,17 +1072,18 @@ fn settings(c: &mut Canvas, v: &V, tab: usize, record: Option<usize>, status: &s
             12.,
             if record == Some(8) { 0xff7dd9ff } else { WHITE },
         );
-        let source = sprite(if v["presence"] == true {
-            "enabled"
-        } else {
-            "tab1"
-        });
-        for j in 0..21 {
-            let a = ((16 + 402 + j) * 704 + 40) * 4;
-            let b = ((14 + 180 + j) * 700 + 38) * 4;
-            c.p.data_mut()[a..a + 84].copy_from_slice(&source.data()[b..b + 84])
-        }
-        c.text(54., 417., 250., "Discord Rich Presence", 0, 11.5, WHITE);
+        c.rect(24., 395., 288., 58., 12., 0x0effffff);
+        c.text(36., 418., 218., "Musik auf Discord zeigen", 1, 14., WHITE);
+        c.text(
+            36.,
+            437.,
+            218.,
+            "Titel, Künstler und Hörfortschritt",
+            0,
+            11.,
+            DIM,
+        );
+        switch(c, 258., 413., 40., v["presence"] == true);
         for (i, (_, value)) in rows(v, 1, record).iter().skip(4).enumerate() {
             c.text(
                 556. - c.measure(value, 1, 11.).min(162.) / 2.,

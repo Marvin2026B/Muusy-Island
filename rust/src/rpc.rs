@@ -59,7 +59,20 @@ fn incoming(f: &mut File) -> io::Result<Option<(u32, V)>> {
     f.read_exact(&mut packet)?;
     Ok(Some((op, serde_json::from_slice(&packet[8..])?)))
 }
+fn clear_message(pid: u32, now: u64) -> V {
+    json!({"cmd":"SET_ACTIVITY","args":{"pid":pid,"activity":null},"nonce":format!("off-{now}")})
+}
 impl Presence {
+    pub fn clear(&mut self) {
+        if self.ready && !self.last.is_empty() {
+            if let Some(pipe) = self.pipe.as_mut() {
+                // Closing our IPC connection also clears presence if Discord disconnected.
+                let _ = frame(pipe, 1, clear_message(std::process::id(), bridge::now()));
+            }
+        }
+        *self = Self::default();
+    }
+
     pub fn status(&self) -> &'static str {
         if self.confirmed {
             "Bestätigt"
@@ -118,11 +131,11 @@ impl Presence {
             || !(15..=21).contains(&id.len())
             || !id.bytes().all(|b| b.is_ascii_digit())
         {
-            *self = Self::default();
+            self.clear();
             return;
         }
         if self.pipe.is_some() && self.app_id != id {
-            *self = Self::default()
+            self.clear()
         }
         if self.receive(now).is_err() {
             self.failed(now);
@@ -227,4 +240,20 @@ mod tests {
         assert!(rpc.receive(101).is_err());
         assert!(rpc.reply(2, &V::Null).is_err());
     }
+}
+
+#[test]
+fn clearing_targets_only_this_app_and_resets_pending_activity() {
+    let msg = clear_message(123, 456);
+    assert_eq!(msg["cmd"], "SET_ACTIVITY");
+    assert_eq!(msg["args"], json!({"pid":123,"activity":null}));
+    let mut rpc = Presence {
+        confirmed: true,
+        ready: true,
+        pending: Some("old".into()),
+        last: "song".into(),
+        ..Default::default()
+    };
+    rpc.clear();
+    assert!(!rpc.confirmed && !rpc.ready && rpc.pending.is_none() && rpc.last.is_empty());
 }

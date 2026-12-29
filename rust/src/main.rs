@@ -28,6 +28,21 @@ fn st<'a>(v: &'a V, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 const KEYS: [&str; 4] = ["play", "previous", "next", "toggleIsland"];
+const DOCK_CENTERS: [f32; 5] = [-148., -94., -40., 14., 148.];
+const SHARE_CENTER: f32 = 81.;
+fn share_hit(dx: f32, y: f32) -> bool {
+    (dx - SHARE_CENTER).abs() < 32. && (y - 295.).abs() < 24.
+}
+#[test]
+fn sharing_switch_is_separate_from_app_and_settings() {
+    assert!(share_hit(SHARE_CENTER, 295.));
+    for center in DOCK_CENTERS {
+        for d in -24..=24 {
+            assert!(!share_hit(center + d as f32, 295.))
+        }
+    }
+    assert!(!share_hit(SHARE_CENTER, 246.));
+}
 struct Picker {
     index: usize,
     query: String,
@@ -536,6 +551,35 @@ impl App {
             self.note("Keine Antwort vom Player")
         }
     }
+    fn toggle_discord(&mut self) {
+        if !self.owner {
+            self.note("Andere Island aktiv");
+            return;
+        }
+        let enabled = self.cfg["presence"] != true;
+        let id = st(&self.cfg, "discordApplicationId");
+        if enabled && (!(15..=21).contains(&id.len()) || !id.bytes().all(|b| b.is_ascii_digit())) {
+            self.note("Discord Application ID prüfen");
+            return;
+        }
+        let mut next = self.cfg.clone();
+        next["presence"] = json!(enabled);
+        if os::save(&next).is_err() {
+            self.note("Speichern fehlgeschlagen");
+            return;
+        }
+        self.cfg = next;
+        self.draft["presence"] = json!(enabled);
+        if self.tx.send(self.cfg.clone()).is_err() {
+            self.note("Gespeichert · Neustart nötig");
+            return;
+        }
+        self.note(if enabled {
+            "Discord-Freigabe an"
+        } else {
+            "Discord-Freigabe aus"
+        });
+    }
     fn action(&mut self, action: &str, token: &str) {
         self.direction = if action == "prev" { -1. } else { 1. };
         if self.state["bridge"] == true && self.owner {
@@ -797,7 +841,7 @@ impl App {
                 if x < 320. {
                     if (338.0..374.).contains(&y) {
                         self.record = Some(8)
-                    } else if (398.0..434.).contains(&y) {
+                    } else if (24.0..313.).contains(&x) && (395.0..453.).contains(&y) {
                         flip(&mut self.draft["presence"])
                     } else if (172.0..301.).contains(&y) {
                         let i = ((y - 172.) / 46.) as usize;
@@ -905,7 +949,7 @@ impl App {
                 .iter()
                 .any(|d| (dx - d).abs() < 27.);
         let queue = (189.0..255.).contains(&y) && dx.abs() < 185.;
-        let dock = (y - 295.).abs() < 25. && dx.abs() < 135.;
+        let dock = (y - 295.).abs() < 25. && dx.abs() < 173.;
         if !(transport || queue || dock) {
             if self.drag.is_some() || !primary_down() || drag_interrupted() {
                 return;
@@ -945,19 +989,25 @@ impl App {
             }
         }
         if (y - 295.).abs() < 25. {
-            let i = ((dx + 2.) / 54.).round() as i32 + 2;
-            if (0..=4).contains(&i) && (dx - [-110., -56., -2., 52., 110.][i as usize]).abs() > 24.
-            {
+            if share_hit(dx, y) {
+                if self.morph.fade > 0.95 {
+                    self.toggle_discord();
+                }
                 return;
             }
+            let Some(i) = DOCK_CENTERS
+                .iter()
+                .position(|center| (dx - center).abs() < 24.)
+            else {
+                return;
+            };
             if i == 4 {
                 self.settings(true)
-            } else if (0..4).contains(&i) && !os::launch(st(&self.cfg["apps"][i as usize], "path"))
-            {
+            } else if !os::launch(st(&self.cfg["apps"][i], "path")) {
                 self.tab = 2;
                 self.settings(true);
-                if !self.cfg["apps"][i as usize].is_object() {
-                    self.pick_slot(i as usize)
+                if !self.cfg["apps"][i].is_object() {
+                    self.pick_slot(i)
                 } else {
                     self.note("App konnte nicht geöffnet werden. Bitte erneut auswählen.")
                 }
@@ -1490,6 +1540,19 @@ unsafe fn run() {
             a.morph.fade = a.open;
             a.settings = i >= 2;
             a.tab = i.saturating_sub(2);
+            if i == 1 || i == 3 {
+                let saved = a.cfg["presence"].clone();
+                let draft = a.draft["presence"].clone();
+                for on in [true, false] {
+                    a.cfg["presence"] = json!(on);
+                    a.draft["presence"] = json!(on);
+                    draw::render(&mut a)
+                        .save_png(format!("switch-{n}-{on}.png"))
+                        .unwrap();
+                }
+                a.cfg["presence"] = saved;
+                a.draft["presence"] = draft;
+            }
             if i == 4 {
                 a.draft["apps"] = json!([null,{"name":"Discord","path":"Discord.lnk"},{"name":"Explorer","path":"explorer.exe"},{"name":"Notepad","path":"notepad.exe"}]);
                 a.art.icons = vec![None; 4];

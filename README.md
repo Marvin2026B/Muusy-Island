@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>2.0 Alpha 16</strong>　·　Windows 11 x64　·　Rust　·　MIT
+  <strong>2.0 Alpha 17</strong>　·　Windows 11 x64　·　Rust　·　MIT
 </p>
 <p align="center">
   <a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest/download/Muusy-Island-Setup.exe"><strong>Windows-Setup herunterladen</strong></a>　·　<a href="https://github.com/Marvin2026B/Muusy-Island/releases/latest">Release &amp; Prüfsummen</a>　·　<a href="rust/README.md">English guide</a>
@@ -56,7 +56,9 @@ Neben **Als Nächstes** siehst du die Akkustände von Kopfhörern, Maus und Tast
 
 ## Discord Rich Presence
 
-Öffne per Rechtsklick **Wiedergabe**, aktiviere **Discord Rich Presence** und klicke auf **Speichern**. Sobald Musik läuft, zeigt **Bestätigt** an, dass Discord die aktuelle Aktivität angenommen hat. Wer Titel, Künstler und Fortschritt sieht, hängt von deinen Discord-Einstellungen ab. Bei einer Neuinstallation ist die Funktion ausgeschaltet.
+Klicke in der aufgeklappten Island links neben dem Zahnrad auf den **Discord-Schalter**. Lila bedeutet an, Grau bedeutet aus. Der Schalter speichert die Änderung sofort. Beim Ausschalten fordert Muusy Discord auf, die eigene Musikaktivität zu entfernen.
+
+Alternativ kannst du unter **Wiedergabe → Musik auf Discord zeigen** die Freigabe ändern und auf **Speichern** klicken. Sobald Musik läuft, zeigt **Bestätigt** an, dass Discord die aktuelle Aktivität angenommen hat. Wer Titel, Künstler und Fortschritt sieht, hängt von deinen Discord-Einstellungen ab. Bei einer Neuinstallation ist die Funktion ausgeschaltet.
 
 ## Updates und Datenschutz
 

@@ -252,7 +252,7 @@ pub fn start(bus: bridge::Shared, mut cfg: V) -> (Sender<V>, Receiver<Event>) {
             if owner && cfg["presence"] == true {
                 rpc.update(&state, st(&cfg, "discordApplicationId"))
             } else {
-                rpc = Default::default()
+                rpc.clear()
             }
             if owner && cfg["presence"] == true {
                 let status = rpc.status();
@@ -272,7 +272,12 @@ pub fn start(bus: bridge::Shared, mut cfg: V) -> (Sender<V>, Receiver<Event>) {
             }
             match recv.recv_timeout(Duration::from_millis(650)) {
                 Ok(V::Null) => bus.lock().unwrap().wake_pending = false,
-                Ok(v) if v["sources"].is_object() => cfg = v,
+                Ok(v) if v["sources"].is_object() => {
+                    if v["presence"] != true {
+                        rpc.clear();
+                    }
+                    cfg = v;
+                }
                 Ok(v) => {
                     let key = st(&v, "sourceKey");
                     if key.is_empty() {

@@ -1,4 +1,4 @@
-# Muusy Island 2.0 · Alpha 16
+# Muusy Island 2.0 · Alpha 17
 
 Windows 11 x64 · Rust · German interface
 
@@ -24,7 +24,7 @@ Click a name to rename it. **Nach oben** and **Nach unten** swap adjacent slots.
 
 Settings live in %LOCALAPPDATA%\Muusy Island 2\settings.json. On first run existing settings in Documents\Muusy Island\island-settings.json may be imported. The old file is not modified. Reassign missing shortcuts on a new computer.
 
-Hover to expand. Click or drag the timeline to seek. Scroll over the player to adjust YouTube Music or a supported desktop audio session. The YouTube Music bridge (1.5.9) communicates with the Island on 127.0.0.1 port 8765. Media details and queue data stay on this local connection. Cover art is fetched separately. Optional Discord presence shares listening information with Discord when enabled.
+Hover to expand. Click or drag the timeline to seek. Scroll over the player to adjust YouTube Music or a supported desktop audio session. The YouTube Music bridge (1.5.9) communicates with the Island on 127.0.0.1 port 8765. Media details and queue data stay on this local connection. Cover art is fetched separately. Use the switch next to the gear to turn Discord sharing on or off. It saves immediately. Turning it off requests removal of the activity posted by Muusy. Sharing is off by default. Discord privacy settings control who can see your activity.
 
 ## Build from source
 
